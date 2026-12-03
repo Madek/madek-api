@@ -1,7 +1,16 @@
+# Users authenticate with an API token, Basic auth no longer accepts their password.
+def basic_auth_credentials_for(entity)
+  if entity.is_a?(User)
+    [ApiToken.create!(user: entity, scope_read: true, scope_write: true).token, nil]
+  else
+    [entity.login, entity.password]
+  end
+end
+
 shared_context :json_roa_client_for_authenticated_entity do
   let :client do
     json_roa_client do |conn|
-      conn.basic_auth(entity.login, entity.password)
+      conn.basic_auth(*basic_auth_credentials_for(entity))
     end
   end
 end
@@ -79,7 +88,7 @@ shared_context :authenticated_json_roa_client do |_ctx|
 
   let :authenticated_json_roa_client do
     json_roa_client do |conn|
-      conn.basic_auth(client_entity.login, client_entity.password)
+      conn.basic_auth(*basic_auth_credentials_for(client_entity))
     end
   end
 end

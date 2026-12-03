@@ -31,7 +31,7 @@ describe "vocabulary" do
         raise_error: false,
       ) do |conn|
         if is_authenticated_user
-          conn.basic_auth(entity.login, entity.password)
+          conn.basic_auth(*basic_auth_credentials_for(entity))
         end
       end
     end

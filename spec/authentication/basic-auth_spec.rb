@@ -117,6 +117,22 @@ shared_context :test_proper_basic_auth do
   end
 end
 
+shared_context :test_user_password_rejected do
+  context "with proper user login and password" do
+    let :client do
+      json_roa_client do |conn|
+        conn.basic_auth(@entity.login, @entity.password)
+      end
+    end
+    let :response do
+      client.get.relation("auth-info").get.response
+    end
+    it "responds with 401, user passwords are not accepted" do
+      expect(response.status).to be == 401
+    end
+  end
+end
+
 describe "/auth-info resource" do
   context "without any authentication" do
     context "via json roa" do
@@ -134,7 +150,7 @@ describe "/auth-info resource" do
   end
 
   context "Basic Authentication" do
-    include_context :user_entity, :test_proper_basic_auth
+    include_context :user_entity, :test_user_password_rejected
     include_context :api_client_entity_with_legacy_password, :test_proper_basic_auth
     include_context :api_client_entity_with_new_password, :test_proper_basic_auth
     include_context :user_entity, :test_bad_password_basic_auth

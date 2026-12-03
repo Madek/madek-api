@@ -12,7 +12,7 @@ end
 shared_context :auth_collection_resource_via_json_roa do
   let :client do
     json_roa_client do |conn|
-      conn.basic_auth(@entity.login, @entity.password)
+      conn.basic_auth(*basic_auth_credentials_for(@entity))
     end
   end
   let :resource do

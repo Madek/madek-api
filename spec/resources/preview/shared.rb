@@ -25,7 +25,7 @@ end
 shared_context :auth_preview_resource_via_json_roa do
   def auth_client_for_preview
     client_for_preview do |conn|
-      conn.basic_auth(@entity.login, @entity.password)
+      conn.basic_auth(*basic_auth_credentials_for(@entity))
     end
   end
 
