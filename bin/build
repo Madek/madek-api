@@ -45,7 +45,8 @@ else
 fi
 
 # Clean cached jars older than a week
-find $BUILDCACHE_TMPDIR -maxdepth 1 -name "${JAR_PREFIX_NAME}_*.jar" -type f -mtime +7 -delete
+# best effort: other processes may remove their temp dirs during the scan
+find $BUILDCACHE_TMPDIR -maxdepth 1 -name "${JAR_PREFIX_NAME}_*.jar" -type f -mtime +7 -delete 2>/dev/null || true
 
 
 
