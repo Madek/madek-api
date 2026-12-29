@@ -98,11 +98,43 @@
        (catch Exception _
          value)))
 
+; A parsed query parameter must be a scalar. A map or a nested collection in
+; a value position would be formatted by HoneySQL as a nested SQL statement.
+; Only two parameters may carry a structure, and only a flat one:
+;   meta_keys: a list of scalars
+;   order:     a list of lists of scalars, e.g. [["arc","order","desc"]]
+;   filter_by: a map; each value is a scalar or a list of flat maps
+
+(defn- scalar? [v]
+  (or (nil? v) (string? v) (number? v) (boolean? v)))
+
+(defn- flat-map? [v]
+  (and (map? v) (every? scalar? (vals v))))
+
+(defn- filter-by-value? [v]
+  (or (scalar? v)
+      (and (sequential? v) (every? flat-map? v))))
+
+(defn- valid-query-param? [k v]
+  (cond
+    (scalar? v) true
+    (= (name k) "meta_keys") (and (sequential? v) (every? scalar? v))
+    (= (name k) "order") (and (sequential? v)
+                              (every? #(and (sequential? %) (every? scalar? %)) v))
+    (= (name k) "filter_by") (and (map? v) (every? filter-by-value? (vals v)))
+    :else false))
+
 (defn- *wrap-parse-json-query-parameters [request handler]
-  (handler (assoc request :query-params
-                  (->> request :query-params
-                       (map (fn [[k v]] [k (try-as-json v)]))
-                       (into {})))))
+  (let [query-params (->> request :query-params
+                          (map (fn [[k v]] [k (try-as-json v)]))
+                          (into {}))]
+    (if-let [[k _] (->> query-params
+                        (remove (fn [[k v]] (valid-query-param? k v)))
+                        first)]
+      {:status 422
+       :body {:message (str "Invalid value for the query parameter "
+                            (name k) ": a plain value is required.")}}
+      (handler (assoc request :query-params query-params)))))
 
 (defn- wrap-parse-json-query-parameters [handler]
   (fn [request]
