@@ -6,7 +6,7 @@ describe "Getting the children of a collection" do
       collection = FactoryBot.create(:collection,
                                      get_metadata_and_previews: true)
       collection.media_entries << (@me = FactoryBot.create(:media_entry, get_metadata_and_previews: true))
-      collection.collections << FactoryBot.create(:collection)
+      collection.collections << FactoryBot.create(:collection, get_metadata_and_previews: true)
       collection
     end
 

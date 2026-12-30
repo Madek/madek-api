@@ -12,19 +12,20 @@ describe "filtering collections" do
   context "by collection_id" do
     include_context :json_roa_client_for_authenticated_user do
       it "as single filter option" do
-        @collection = FactoryBot.create(:collection)
+        @collection = FactoryBot.create(:collection, get_metadata_and_previews: true)
         5.times do
-          @collection.collections << FactoryBot.create(:collection)
+          @collection.collections << FactoryBot.create(:collection, get_metadata_and_previews: true)
         end
-        get_collections("collection_id" => @collection.id)
-          .each do |c|
+        children = get_collections("collection_id" => @collection.id)
+        expect(children.count).to be == 5
+        children.each do |c|
           collection = Collection.unscoped.find(c["id"])
           expect(@collection.collections).to include collection
         end
       end
 
       it "combined with other filter option" do
-        @collection = FactoryBot.create(:collection)
+        @collection = FactoryBot.create(:collection, get_metadata_and_previews: true)
         collection_1 = FactoryBot.create(:collection,
                                          get_metadata_and_previews: false)
         collection_2 = FactoryBot.create(:collection,

@@ -9,6 +9,16 @@ shared_context :bunch_of_media_entries do
     30
   end
 
+  # the share of the media entries that everybody may view
+  let :public_share do
+    0.8
+  end
+
+  # attributes of the set that holds a part of the media entries
+  let :collection_attributes do
+    {}
+  end
+
   let :users do
     (1..users_count).map do
       FactoryBot.create :user
@@ -20,13 +30,13 @@ shared_context :bunch_of_media_entries do
       FactoryBot.create :media_entry,
                         responsible_user: users[rand(users_count)],
                         is_published: (rand <= 0.9),
-                        get_metadata_and_previews: (rand <= 0.8),
+                        get_metadata_and_previews: (rand <= public_share),
                         get_full_size: (rand <= 0.3)
     end
   end
 
   let :collection do
-    coll = FactoryBot.create :collection
+    coll = FactoryBot.create :collection, collection_attributes
     media_entries.each do |me|
       if me.is_published && (rand <= 0.75)
         FactoryBot.create :collection_media_entry_arc,

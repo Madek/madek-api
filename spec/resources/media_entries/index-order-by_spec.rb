@@ -4,6 +4,12 @@ require Pathname(File.expand_path("..", __FILE__)).join("shared")
 describe "ordering media entries" do
   include_context :bunch_of_media_entries
 
+  # The subject is the order of a list. A list shows what its caller may view
+  # (see spec/resources/visibility_spec.rb), so everybody may view all of the
+  # media entries and their set here.
+  let(:public_share) { 1 }
+  let(:collection_attributes) { { get_metadata_and_previews: true } }
+
   include_context :json_roa_client_for_authenticated_user do
     let :media_entries_relation do
       media_entries # force evaluation

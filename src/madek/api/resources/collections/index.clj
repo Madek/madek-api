@@ -7,17 +7,26 @@
    [logbug.debug :as debug]
    [madek.api.pagination :as pagination]
    [madek.api.resources.collections.advanced-filter.permissions :as permissions]
+   [madek.api.resources.media-resources.visibility :as visibility]
    [madek.api.utils.rdbms :as rdbms]
    [madek.api.utils.sql :as sql]))
 
 ;### collection_id ############################################################
 
-(defn- filter-by-collection-id [sqlmap {:keys [collection_id] :as query-params}]
+;; The sets inside a set: the caller has to be allowed to view that set, too,
+;; and it is not deleted.
+(defn- filter-by-collection-id
+  [sqlmap {:keys [collection_id] :as query-params} authenticated-entity]
   (cond-> sqlmap
     (seq collection_id)
     (-> (sql/merge-join [:collection_collection_arcs :cca]
                         [:= :cca.child_id :collections.id])
-        (sql/merge-where [:= :cca.parent_id collection_id]))))
+        (sql/merge-join [:collections :cca_parent]
+                        [:= :cca_parent.id :cca.parent_id])
+        (sql/merge-where [:= :cca.parent_id collection_id])
+        (sql/merge-where (visibility/not-deleted-condition :cca_parent))
+        (sql/merge-where (visibility/viewable-condition
+                          "collections" :cca_parent authenticated-entity)))))
 
 ;### query ####################################################################
 
@@ -37,8 +46,11 @@
   (let [query-params (:query-params request)
         authenticated-entity (:authenticated-entity request)]
     (-> base-query
+        ; what the caller may view, whatever the request asks for
+        (sql/merge-where (visibility/viewable-condition
+                          "collections" authenticated-entity))
         (set-order query-params)
-        (filter-by-collection-id query-params)
+        (filter-by-collection-id query-params authenticated-entity)
         (permissions/filter-by-query-params query-params
                                             authenticated-entity)
         (permissions/sql-filter-by (:permissions (:filter_by query-params)))

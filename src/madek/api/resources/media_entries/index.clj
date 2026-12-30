@@ -13,19 +13,28 @@
    [madek.api.pagination :as pagination]
    [madek.api.resources.media-entries.advanced-filter :as advanced-filter]
    [madek.api.resources.media-entries.advanced-filter.permissions :as permissions :refer [filter-by-query-params]]
+   [madek.api.resources.media-resources.visibility :as visibility]
    [madek.api.resources.shared :as shared]
    [madek.api.utils.rdbms :as rdbms]
    [madek.api.utils.sql :as sql]))
 
 ;### collection_id ############################################################
 
-(defn- filter-by-collection-id [sqlmap {:keys [collection_id] :as query-params}]
+;; The media entries of a set: the caller has to be allowed to view the set,
+;; too, and it is not deleted.
+(defn- filter-by-collection-id
+  [sqlmap {:keys [collection_id] :as query-params} authenticated-entity]
   (if-not collection_id
     sqlmap
     (-> sqlmap
         (sql/merge-join [:collection_media_entry_arcs :arcs]
                         [:= :arcs.media_entry_id :media_entries.id])
+        (sql/merge-join [:collections :arcs_collection]
+                        [:= :arcs_collection.id :arcs.collection_id])
         (sql/merge-where [:= :arcs.collection_id collection_id])
+        (sql/merge-where (visibility/not-deleted-condition :arcs_collection))
+        (sql/merge-where (visibility/viewable-condition
+                          "collections" :arcs_collection authenticated-entity))
         (sql/merge-select
          [:arcs.created_at :arc_created_at]
          [:arcs.order :arc_order]
@@ -144,8 +153,11 @@
         authenticated-entity (:authenticated-entity request)]
     (I> identity-with-logging
         base-query
+        ; what the caller may view, whatever the request asks for
+        (sql/merge-where (visibility/viewable-condition
+                          "media_entries" authenticated-entity))
         (set-order query-params)
-        (filter-by-collection-id query-params)
+        (filter-by-collection-id query-params authenticated-entity)
         (permissions/filter-by-query-params query-params
                                             authenticated-entity)
         (advanced-filter/filter-by (:filter_by query-params))

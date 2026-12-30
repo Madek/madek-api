@@ -12,19 +12,20 @@ describe "filtering media entries" do
   context "by collection_id" do
     include_context :json_roa_client_for_authenticated_user do
       it "as single filter option" do
-        collection = FactoryBot.create(:collection)
+        collection = FactoryBot.create(:collection, get_metadata_and_previews: true)
         5.times do
-          collection.media_entries << FactoryBot.create(:media_entry)
+          collection.media_entries << FactoryBot.create(:media_entry, get_metadata_and_previews: true)
         end
-        get_media_entries("collection_id" => collection.id)
-          .each do |me|
+        media_entries = get_media_entries("collection_id" => collection.id)
+        expect(media_entries.count).to be == 5
+        media_entries.each do |me|
           media_entry = MediaEntry.unscoped.find(me["id"])
           expect(collection.media_entries).to include media_entry
         end
       end
 
       it "combined with other filter option" do
-        collection = FactoryBot.create(:collection)
+        collection = FactoryBot.create(:collection, get_metadata_and_previews: true)
         media_entry_1 = FactoryBot.create(:media_entry,
                                           get_metadata_and_previews: false)
         media_entry_2 = FactoryBot.create(:media_entry,
