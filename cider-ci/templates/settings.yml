@@ -15,6 +15,9 @@ services:
 
   api:
 
+    # on for the specs, see spec/cors_spec.rb
+    cors_enabled: true
+
     http:
 
       host: localhost

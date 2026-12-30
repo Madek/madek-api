@@ -142,21 +142,18 @@
 
 ;### wrap CORS ###############################################################
 
-(defn add-access-control-allow-credentials [response]
-  (assoc-in response [:headers "Access-Control-Allow-Credentials"] true))
-
-(defn wrap-with-access-control-allow-credentials [handler]
-  (fn [request]
-    (add-access-control-allow-credentials (handler request))))
-
+;; When CORS is enabled, a page of another origin may read the answers of the
+;; API. It reads what everybody may read, or what the token allows that the
+;; page itself sends. It never gets what the session of a person allows: the
+;; header Access-Control-Allow-Credentials is not sent, so a browser keeps the
+;; answer to a request with a session cookie from the page.
 (defn wrap-cors-if-configured [handler doit]
   (if doit
-    (-> handler
-        (cors-middleware/wrap-cors
-         :access-control-allow-origin [#".*"]
-         :access-control-allow-methods [:get :put :post :delete]
-         :access-control-allow-headers ["Origin" "X-Requested-With" "Content-Type" "Accept" "Authorization"])
-        wrap-with-access-control-allow-credentials)
+    (cors-middleware/wrap-cors
+     handler
+     :access-control-allow-origin [#".*"]
+     :access-control-allow-methods [:get :put :post :delete]
+     :access-control-allow-headers ["Origin" "X-Requested-With" "Content-Type" "Accept" "Authorization"])
     handler))
 
 ;##############################################################################

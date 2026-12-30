@@ -7,7 +7,8 @@ services:
 
   api:
 
-    cors_enabled: true
+    # answers readable by pages of other origins (never with the session of a person)
+    cors_enabled: false
 
     http:
 
