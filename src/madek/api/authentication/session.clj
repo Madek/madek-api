@@ -37,6 +37,8 @@
        (sql/raw (str "now() < user_sessions.created_at + "
                      "auth_systems.session_max_lifetime_hours "
                      "* interval '1 hour'")))
+      ; a deactivated account has no access, also not with a session that still runs
+      (sql/merge-where (sql/raw "now() <= users.active_until"))
       sql-select-user-admin-scopes))
 
 (defn find-valid-user-session [cookie-value]

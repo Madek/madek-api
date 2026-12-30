@@ -33,6 +33,8 @@
            (sql/merge-where [:<> :api_tokens.revoked true])
            (sql/merge-where (sql/raw "now() < api_tokens.expires_at"))
            (sql/merge-join :users [:= :users.id :api_tokens.user_id])
+           ; a deactivated account has no access, whatever its tokens say
+           (sql/merge-where (sql/raw "now() <= users.active_until"))
            sql-select-user-admin-scopes
            (sql/format))
        (jdbc/query (rdbms/get-ds))
