@@ -23,6 +23,7 @@
    [madek.api.resources.shared :as shared]
    [madek.api.resources.users :as users]
    [madek.api.resources.vocabularies :as vocabularies]
+   [madek.api.resources.vocabularies.permissions :as vocabulary-permissions]
    [madek.api.utils.rdbms :as rdbms :refer [get-ds]]))
 
 ;### wrap media resource ######################################################
@@ -99,9 +100,22 @@
                                           meta-datum "
                                           is not implemented yet.")))))
 
+;; /meta-data-people/:id names a link between a meta datum and a person. It is
+;; authorized like the meta datum it belongs to.
+(defn- query-meta-datum-of-person-link [request]
+  (when-let [link (-> (jdbc/query (get-ds)
+                                  [(str "SELECT meta_datum_id FROM meta_data_people "
+                                        "WHERE id = ? ") (-> request :params :meta_datum_id)])
+                      first)]
+    (-> (jdbc/query (get-ds)
+                    [(str "SELECT * FROM meta_data "
+                          "WHERE id = ? ") (:meta_datum_id link)])
+        first)))
+
 (def ^:private query-meta-datum-dispatcher
   (cpj/routes
-   (cpj/GET "/meta-data/:meta_datum_id*" [meta_datum_id] query-meta-datum)))
+   (cpj/GET "/meta-data/:meta_datum_id*" [meta_datum_id] query-meta-datum)
+   (cpj/GET "/meta-data-people/:meta_datum_id" [meta_datum_id] query-meta-datum-of-person-link)))
 
 (defn- add-meta-datum-with-media-resource [request handler]
   (if-let [meta-datum (query-meta-datum-dispatcher request)]
@@ -120,15 +134,38 @@
 (defn- public? [resource]
   (-> resource :get_metadata_and_previews boolean))
 
+;; A meta datum is shown to a caller who may view its vocabulary: the
+;; vocabulary is public, or the caller has a view permission for it. The list
+;; of the meta data of a resource applies the same rule, see
+;; madek.api.resources.meta-data.index.
+(defn- vocabulary-viewable? [meta-datum auth-entity]
+  (when-let [vocabulary (-> (jdbc/query (get-ds)
+                                        [(str "SELECT vocabularies.id, vocabularies.enabled_for_public_view "
+                                              "FROM vocabularies "
+                                              "JOIN meta_keys ON meta_keys.vocabulary_id = vocabularies.id "
+                                              "WHERE meta_keys.id = ? ") (:meta_key_id meta-datum)])
+                            first)]
+    (boolean
+     (or (:enabled_for_public_view vocabulary)
+         (some #{(:id vocabulary)}
+               (vocabulary-permissions/accessible-vocabulary-ids (:id auth-entity)))))))
+
 (defn- authorize-request-for-handler [request handler]
   (if-let [media-resource (:media-resource request)]
-    (if (public? media-resource)
-      (handler request)
-      (if-let [auth-entity (:authenticated-entity request)]
-        (if (authorized? auth-entity media-resource)
-          (handler request)
-          {:status 403})
-        {:status 401}))
+    (let [auth-entity (:authenticated-entity request)
+          refused {:status (if auth-entity 403 401)}]
+      (cond
+        ; the media resource: public, or viewable by the signed-in caller
+        (not (or (public? media-resource)
+                 (and auth-entity (authorized? auth-entity media-resource))))
+        refused
+
+        ; a meta datum of it: its vocabulary, too
+        (and (:meta-datum request)
+             (not (vocabulary-viewable? (:meta-datum request) auth-entity)))
+        refused
+
+        :else (handler request)))
     (let [response {:status 500 :body "No media-resource in request."}]
       (logging/warn 'authorize-request-for-handler response (select-keys request [:uri :request-method]))
       response)))
@@ -138,6 +175,9 @@
     (cpj/GET "/media-entries/:media_entry_id*" _ #(authorize-request-for-handler % handler))
     (cpj/GET "/collections/:collection_id*" _ #(authorize-request-for-handler % handler))
     (cpj/GET "/meta-data/:meta_datum_id*" _ #(authorize-request-for-handler % handler))
+    (cpj/GET "/meta-data-people/:meta_datum_id" _ #(if (:media-resource %)
+                                                     (authorize-request-for-handler % handler)
+                                                     {:status 404}))
     (cpj/GET "/previews/:preview_id*" _ #(authorize-request-for-handler % handler))
     (cpj/ANY "*" _ handler)) request))
 
@@ -152,12 +192,15 @@
      meta-key-id :meta_key_id} :route-params
     context :context :as request}]
   (logging/debug request)
-  (if-let [meta-data-id (-> (jdbc/query (get-ds)
-                                        [(str "SELECT id FROM meta_data "
+  ; no redirect for a meta datum of a vocabulary that the caller may not view:
+  ; the answer is the same as for a meta datum that does not exist
+  (when-let [meta-datum (-> (jdbc/query (get-ds)
+                                        [(str "SELECT id, meta_key_id FROM meta_data "
                                               "WHERE media_entry_id = ? "
                                               "AND meta_key_id = ?") media-entry-id meta-key-id])
-                            first :id)]
-    (ring.util.response/redirect (str context "/meta-data/" meta-data-id "/data-stream"))))
+                            first)]
+    (when (vocabulary-viewable? meta-datum (:authenticated-entity request))
+      (ring.util.response/redirect (str context "/meta-data/" (:id meta-datum) "/data-stream")))))
 
 (defn redirect-to-media-file-data-stream
   [{{media-entry-id :media_entry_id} :route-params
